@@ -90,7 +90,23 @@ The feed and agent directory are intended for local use; external corporate iden
 
 ## Linux Hardware Assistant
 
-A CLI that answers questions using hardware information collected from the local machine.
+A local browser dashboard and CLI that answer questions using hardware information collected from the Linux machine.
+
+### Browser interface
+
+```bash
+python -m hardware_assistant.web
+```
+
+Open http://127.0.0.1:8080. The dashboard displays chat history, selected inspection tools, normalized evidence and warnings. Use New chat to reset the conversation. The server binds to loopback, validates host and origin, and requires a local token for POST requests. Session history is kept in memory. Do not expose this server through a public proxy or tunnel.
+
+For optional Ollama tool selection:
+
+```bash
+python -m hardware_assistant.web --model qwen2.5:7b
+```
+
+### Terminal interface
 
 On Debian/Ubuntu, the optional inspection utilities are provided by the `util-linux`, `pciutils` and `dmidecode` packages.
 
@@ -155,7 +171,7 @@ The hardware assistant does not currently inspect battery health, temperatures o
 
 ```text
 agent_network/       API, routing, worker and browser feed
-hardware_assistant/ CLI and system inspection tools
+hardware_assistant/ Local dashboard, CLI and system inspection tools
 tests/               Automated tests
 local_llm.py         Local Ollama client
 requirements.txt
