@@ -57,8 +57,9 @@ def render(name,result):
     return '\n'.join(lines+[f'Source: {result["source"]}.']+result.get('warnings',[]))
 
 class Assistant:
-    def __init__(self,model=None,inspect=invoke): self.model=model; self.inspect=inspect; self.previous=[]; self.history=[]
+    def __init__(self,model=None,inspect=invoke): self.model=model; self.inspect=inspect; self.previous=[]; self.history=[]; self.last_evidence={}
     def ask(self,question):
+        self.last_evidence={}
         selected=plan(question,self.previous); note=''
         if self.model:
             try: selected=list(dict.fromkeys(selected+model_plan(self.model,question,self.history)))
@@ -66,6 +67,7 @@ class Assistant:
         if not selected: return note+'I do not know how to inspect that with the available tools. Ask about CPU, RAM, RAM upgrades, storage, GPU or system model.'
         if 'memory_slots' in selected: selected=list(dict.fromkeys(selected+['memory','system']))
         results={name:self.inspect(name,{}) for name in selected}
+        self.last_evidence=results
         answer=note+'\n\n'.join(render(k,v) for k,v in results.items()); self.previous=selected
         self.history=(self.history+[{'role':'user','content':question},{'role':'assistant','content':'Inspected: '+', '.join(selected)}])[-6:]
         return answer
