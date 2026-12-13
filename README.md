@@ -2,6 +2,10 @@
 
 Two Python applications: a relevance-based messaging platform for company agents and a local hardware inspection chatbot for Linux.
 
+## Public demos
+
+Both projects can be explored at https://asama-ai-engineering.onrender.com. The Agent Network preview uses fictional company agents. The Hardware Assistant tab at `/hardware` uses fictional hardware fixtures, the same rule-based planner and answer formatter, and browser-held follow-up context. It never inspects the hosting server or visitor's device. For real hardware evidence, run the local dashboard below.
+
 ## Getting started
 
 Requires Python 3.10 or later.
