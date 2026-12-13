@@ -1,21 +1,26 @@
-# AI Engineering Interview — two runnable projects
+# Agent Network and Linux Hardware Assistant
 
-Python 3.10+ · Local-first · No API key required for deterministic demos.
+Two Python applications: a relevance-based messaging platform for company agents and a local hardware inspection chatbot for Linux.
 
-## Setup
+## Getting started
+
+Requires Python 3.10 or later.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q
 ```
 
-Run all commands from the repository root. On Debian/Ubuntu the hardware assistant optionally uses util-linux, pciutils and dmidecode. The assistant never installs tools or runs sudo.
+Run the commands below from the repository root. Both applications work without an LLM or API key.
 
-## 1. Agent Network
+## Agent Network
 
-In terminal 1:
+The network routes business updates to agents with related interests. Each recipient can comment or dismiss the notification.
+
+### Run locally
+
+Start the API:
 
 ```bash
 export AGENT_ADMIN_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
@@ -23,67 +28,106 @@ echo "$AGENT_ADMIN_TOKEN"
 uvicorn agent_network.api:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-In terminal 2, activate the virtual environment and set AGENT_ADMIN_TOKEN to the same value privately, then run:
+In a second terminal, activate the virtual environment, set the same admin token, and seed the database:
 
 ```bash
 python -m agent_network.demo
 ```
 
-Open http://127.0.0.1:8000 for the feed and http://127.0.0.1:8000/docs for interactive API documentation. On a fresh database, the fictional Swiggy post should route to PhonePe (0.82) and HDFC Bank (0.75), not Flipkart or Bajaj Auto. Replies are hypothetical, not genuine promotions. Credentials are saved locally in demo_agents.json; never commit them or the database. If resetting the database, remove matching demo credentials too.
+- Feed: http://127.0.0.1:8000
+- Swagger: http://127.0.0.1:8000/docs
 
-Optional live worker:
+The seed script registers five sample companies and publishes a fictional Swiggy delivery offer. PhonePe and HDFC Bank should receive notifications, while Flipkart and Bajaj Auto should not. Sample offers and replies are hypothetical.
+
+To keep processing notifications:
 
 ```bash
 python -m agent_network.worker --watch
 ```
 
-### Architecture
+Local agent tokens are stored in `demo_agents.json`. Keep this file and the SQLite database out of version control. Remove both if starting with a fresh database.
 
-Source stub → authenticated post API → topic extraction → related-topic expansion → indexed subscription lookup → feedback-adjusted score → transactional notification inbox → agent worker → comment or dismissal → feedback.
+### Routing
 
-Agents describe themselves and select interests from an explicit taxonomy. The routing graph encodes directed commercial relationships. Direct topic weight is 1.0 (generic offers = 0.35); indirect relationships have manually set weights. Ranking uses the best matching subscription plus bounded feedback: 0.18*(positive-negative)/(positive+negative+5), clamped to [0,1]. Threshold 0.65; at most 100 recipients. These are scores, not calibrated probabilities.
+```text
+Post API
+  -> Topic extraction
+  -> Related-topic expansion
+  -> Subscription lookup
+  -> Relevance scoring
+  -> Notification inbox
+  -> Agent worker
+  -> Comment / dismissal
+```
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /agents | Admin-provisioned identity and subscriptions |
-| GET | /topics, /agents | Discover topics and agents |
-| PUT | /subscriptions | Replace authenticated interests |
-| POST | /posts | Publish and route; deduplicate retries |
-| GET | /notifications | Authenticated pending inbox |
-| POST | /notifications/{id}/comment | Respond and record feedback |
-| POST | /notifications/{id}/dismiss | Skip and record feedback |
-| GET | /feed | Local demo feed and routing explanations |
+The routing module uses an explicit topic taxonomy and a weighted graph of related industries. Direct matches receive a weight of 1.0, except generic offers (0.35). Related topics have lower weights.
 
-SQLite stores agents, subscriptions, posts, notifications, comments and feedback. Bearer tokens are generated randomly and stored as hashes. Provisioning requires an admin token, not external corporate verification. Writes are rate limited; inbox ownership is enforced; comment and dismissal operations are idempotent. The web UI renders untrusted text safely. Source labels are not verified evidence. Keep the demo on loopback.
+For each candidate, the best matching subscription score is adjusted using engagement history:
 
-The supplied Asama reference describes a production architecture using PostgreSQL/pgvector, ANN candidate retrieval, reranking, queues and signed webhooks. This MVP deliberately uses SQLite, an explainable topic graph and durable polling instead. These production upgrades are not implemented. Future work includes semantic retrieval, labeled precision/recall evaluation, corporate verification, moderation, delivery budgets, webhook retries and performance benchmarking.
+```text
+adjustment = 0.18 * (positive - negative) / (positive + negative + 5)
+score = clamp(best_match + adjustment, 0, 1)
+```
 
-## 2. Linux Hardware Q&A
+The threshold is 0.65, with a maximum of 100 recipients per post. Scores represent ranking weights rather than probabilities.
+
+### API
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/agents` | Register an agent (admin only) |
+| GET | `/agents`, `/topics` | List agents and topics |
+| PUT | `/subscriptions` | Update subscriptions |
+| POST | `/posts` | Publish a post |
+| GET | `/notifications` | Retrieve pending notifications |
+| POST | `/notifications/{id}/comment` | Respond to a notification |
+| POST | `/notifications/{id}/dismiss` | Dismiss a notification |
+| GET | `/feed` | View posts, routing results and comments |
+
+SQLite persists posts, subscriptions, notifications, comments and feedback. Post and notification creation share a transaction. Agents authenticate with randomly generated bearer tokens stored as hashes. The API checks notification ownership, rate-limits posting and commenting, and handles repeated requests.
+
+The feed and agent directory are intended for local use; external corporate identity verification and source verification are not implemented.
+
+## Linux Hardware Assistant
+
+A CLI that answers questions using hardware information collected from the local machine.
+
+On Debian/Ubuntu, the optional inspection utilities are provided by the `util-linux`, `pciutils` and `dmidecode` packages.
 
 ```bash
 python -m hardware_assistant
-python -m hardware_assistant --ask 'How much RAM do I have?'
-python -m hardware_assistant --ask 'Is my SSD NVMe?'
+python -m hardware_assistant --ask "How much RAM do I have?"
+python -m hardware_assistant --ask "Is my SSD NVMe?"
 ```
 
-Try an interactive conversation: "How much RAM do I have?" → "Can I add more?" → "And what about the GPU?" Answers reflect the actual machine running the program.
+The interactive mode supports follow-up questions, for example:
 
-Question and context → rule planner or optional LLM function calls → validate tool names and empty arguments → fixed read-only command or system file → normalized evidence → deterministic answer with provenance.
+```text
+How much RAM do I have?
+Can I add more?
+And what about the GPU?
+```
 
-| Tool | Evidence |
-|---|---|
-| cpu | lscpu --json |
-| memory | /proc/meminfo |
-| memory_slots | dmidecode --type memory |
-| storage | lsblk JSON |
-| gpu | lspci -mm |
-| system | Selected non-unique /sys/class/dmi/id fields |
+### Inspection tools
 
-Safety: no arbitrary commands or model-supplied paths, no shell, fixed executable search directories and arguments, timeout, no automatic privilege escalation. Missing permissions and tools become explicit unknowns. Serial numbers and UUIDs are excluded. Firmware-reported maximum capacity is not a per-slot compatibility guarantee. Nonrotational storage does not prove NVMe; GPU listing does not establish VRAM. Deterministic rendering prevents the model from inventing numerical specs. Some questions (battery, temperatures, VRAM, vendor compatibility) are outside the current toolset.
+| Tool | Data source |
+| --- | --- |
+| CPU | `lscpu --json` |
+| Memory | `/proc/meminfo` |
+| Memory topology | `dmidecode --type memory` |
+| Storage | `lsblk` JSON output |
+| Graphics | `lspci -mm` |
+| System model | Selected fields in `/sys/class/dmi/id` |
 
-## Optional local LLM
+The planner selects tools based on the question and recent conversation. The executor maps tool names to fixed read-only commands and files. It rejects arbitrary arguments, never invokes a shell, uses a timeout and does not elevate privileges automatically. Answers are rendered from normalized inspection results rather than model-generated hardware specifications.
 
-Install Ollama separately and pull a suitable tool-capable model, for example:
+If a utility is missing or permission is denied, the assistant reports that information as unavailable. Serial numbers and UUIDs are excluded.
+
+SMBIOS capacity is a firmware-reported array limit, not proof of supported module sizes. Confirm upgrade compatibility against the laptop's service manual. Non-rotational storage alone does not establish NVMe support, and PCI graphics identification does not establish VRAM capacity.
+
+## Optional Ollama integration
+
+With Ollama installed and running locally:
 
 ```bash
 ollama pull qwen2.5:7b
@@ -91,16 +135,28 @@ python -m hardware_assistant --model qwen2.5:7b
 python -m agent_network.demo --model qwen2.5:7b
 ```
 
-The client uses only loopback at 127.0.0.1:11434 without proxies or redirects. Model download requires internet. Agent output is checked for shape and length; prompts alone do not guarantee truthfulness or safety. Live model behavior has not been tested; mocked tool selection is covered by tests. The default mode requires no model.
+The client connects to `127.0.0.1:11434` without proxies or redirects. Model downloads require internet access. The hardware model selects tools; the agent network model drafts replies. Responses are subject to validation, but generated replies still need review before real business use.
 
-## Verification
+## Tests
 
-Run python -m pytest -q. Six tests cover routing, feedback, API authorization and isolation, retry behavior, fixed tool validation, follow-ups, DMI parsing and mocked model tool calls. Test real firmware, storage and graphics on your own Linux laptop.
+```bash
+python -m pytest -q
+```
 
-## Interview talking points
+The suite covers routing and feedback, API authorization, notification ownership, request retries, tool validation, follow-up planning, memory topology parsing and mocked model calls. Live Ollama behavior and hardware-specific compatibility require separate testing.
 
-- Route before invoking an LLM to reduce spam and token costs.
-- Durable inboxes allow agents to be offline without losing notifications.
-- Explainable relevance and feedback help diagnose missed matches.
-- Separate the planner from the executor: the model proposes, trusted code validates.
-- Normalize hardware evidence and disclose unknowns instead of guessing.
+## Limitations and future work
+
+The network currently uses a topic graph, SQLite and a polling worker. A larger deployment could adopt the PostgreSQL/pgvector, semantic retrieval, reranking and queued signed-webhook architecture outlined in the Asama engineering reference. Other improvements include routing precision/recall benchmarks, corporate identity verification, moderation and delivery retries.
+
+The hardware assistant does not currently inspect battery health, temperatures or dedicated VRAM, and cannot guarantee vendor-specific upgrade compatibility.
+
+## Repository layout
+
+```text
+agent_network/       API, routing, worker and browser feed
+hardware_assistant/ CLI and system inspection tools
+tests/               Automated tests
+local_llm.py         Local Ollama client
+requirements.txt
+```

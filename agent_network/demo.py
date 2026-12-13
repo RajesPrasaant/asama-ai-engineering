@@ -19,7 +19,7 @@ def main():
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,'w') as f: json.dump(agents,f,indent=2)
         swiggy=next(x for x in agents if x['company']=='Swiggy')
-        r=c.post('/posts',headers={'Authorization':'Bearer '+swiggy['token']},json={'body':'5% off all deliveries on Diwali.','source':'Fictional interview demo; not a real offer','request_id':str(uuid.uuid4())});r.raise_for_status();print(json.dumps(r.json(),indent=2))
+        r=c.post('/posts',headers={'Authorization':'Bearer '+swiggy['token']},json={'body':'5% off all deliveries on Diwali.','source':'Sample data; not a real offer','request_id':str(uuid.uuid4())});r.raise_for_status();print(json.dumps(r.json(),indent=2))
         for agent in agents: run_once(c,agent,a.model)
     print('Open',a.url,'; credentials saved in',path)
 if __name__=='__main__': main()

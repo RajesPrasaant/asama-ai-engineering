@@ -1,4 +1,4 @@
-"""Local interview MVP: SQLite transaction/outbox + authenticated FastAPI."""
+"""FastAPI service with transactional SQLite notification storage."""
 import hashlib, hmac, json, os, secrets, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
