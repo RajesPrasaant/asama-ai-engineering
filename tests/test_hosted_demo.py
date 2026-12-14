@@ -18,7 +18,7 @@ def test_public_hardware_preview(monkeypatch):
         raise AssertionError("Hosted demo must never run hardware commands")
     monkeypatch.setattr(tools, "run", forbidden)
     client = TestClient(app)
-    assert "fictional hardware" in client.get("/hardware").text
+    assert "Demo mode · sample hardware" in client.get("/hardware").text
     assert "/hardware" in client.get("/").text
     result = client.post("/hardware/preview", json={"question":"How much RAM do I have?"})
     assert result.status_code == 200
